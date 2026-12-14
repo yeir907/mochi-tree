@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Merry Christmas</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; height: 100%; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function () {
+  'use strict';
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var WIDTH = 0, HEIGHT = 0, DPR = 1;
+  var isMobile = Math.min(window.innerWidth, window.innerHeight) < 700;
+
+  // 粒子数量：手机自动降低，避免卡顿
+  var TREE_POINTS   = isMobile ? 18000 : 50000;
+  var GROUND_POINTS = isMobile ? 1800  : 4000;
+  var STAR_POINTS   = isMobile ? 700   : 1200;
+  var HEART_POINTS  = isMobile ? 600   : 1000;
+  var SNOW2D_POINTS = 10;
+
+  var CAM_DIST = 13, CAM_HEIGHT = 6.0, PITCH = -0.25;
+  var TREE_HEIGHT = 12.0;
+
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  function genTreePoints() {
+    var pts = [], loops = 9;
+    var spiralN = Math.floor(TREE_POINTS * 0.7);
+    var i, u, h, y, baseR, wave, factor, t, angle, r, x, z, mid, g, b, color;
+    for (i = 0; i < spiralN; i++) {
+      u = Math.random();
+      h = Math.pow(u, 1.6);
+      y = TREE_HEIGHT * h + 0.2;
+      baseR = Math.pow(1 - h, 1.1) * 3.2;
+      wave = Math.max(0, Math.sin((h * 5.8 + 0.15) * Math.PI * 2));
+      factor = 1 + 0.65 * wave;
+      baseR *= factor;
+      t = u * loops * Math.PI * 2;
+      angle = t + rand(-0.22, 0.22);
+      r = baseR * rand(0.85, 1.08);
+      x = Math.cos(angle) * r;
+      z = Math.sin(angle) * r;
+      mid = Math.max(0.15, 1 - Math.abs(h - 0.55) * 1.5);
+      g = 155 + Math.floor(90 * mid);
+      b = 185 + Math.floor(70 * mid);
+      color = [255, Math.min(255, g + Math.floor(rand(-15, 20))), Math.min(255, b + Math.floor(rand(-15, 35)))];
+      if (Math.random() < 0.08) color = [255, 255 - Math.floor(rand(0, 35)), 230 + Math.floor(rand(0, 25))];
+      pts.push([x, y, z, color]);
+    }
+    for (i = spiralN; i < TREE_POINTS; i++) {
+      h = Math.pow(Math.random(), 1.9);
+      y = TREE_HEIGHT * h + 0.2 + rand(-0.08, 0.08);
+      baseR = Math.pow(1 - h, 1.1) * 4.3;
+      wave = Math.max(0, Math.sin((h * 5.8 + 0.15) * Math.PI * 2));
+      factor = 1 + 0.65 * wave;
+      baseR *= factor;
+      r = baseR * Math.sqrt(Math.random());
+      angle = Math.random() * Math.PI * 2;
+      x = Math.cos(angle) * r + rand(-0.08, 0.08);
+      z = Math.sin(angle) * r + rand(-0.08, 0.08);
+      g = Math.floor(rand(165, 225));
+      b = Math.floor(rand(190, 250));
+      pts.push([x, y, z, [255, g, b]]);
+    }
+    return pts;
+  }
+
+  function genGroundPoints() {
+    var pts = [], rings = [4.6, 6.0, 7.4, 8.8, 10.2, 11.4];
+    for (var i = 0; i < GROUND_POINTS; i++) {
+      var ring = rings[Math.floor(Math.random() * rings.length)];
+      var r = ring + (Math.random() + Math.random() + Math.random() - 1.5) * 0.6;
+      var theta = Math.random() * Math.PI * 2;
+      var c = Math.random() < 0.15 ? Math.floor(rand(235, 255)) : Math.floor(rand(190, 235));
+      pts.push([Math.cos(theta) * r, -0.25, Math.sin(theta) * r, [c, c, 255]]);
+    }
+    return pts;
+  }
+
+  function genStarPoints() {
+    var pts = [];
+    for (var i = 0; i < STAR_POINTS; i++) {
+      var base = Math.floor(rand(215, 255));
+      pts.push([rand(-18, 18), rand(3, 18), rand(-18, 18), [base, base, 255]]);
+    }
+    return pts;
+  }
+
+  function genHeartPoints() {
+    var pts = [], scale = 0.9, topY = TREE_HEIGHT + 0.05;
+    while (pts.length < HEART_POINTS) {
+      var x = rand(-1.3, 1.3), y = rand(-1.4, 1.4);
+      var f = Math.pow(x * x + y * y - 1, 3) - x * x * Math.pow(y, 3);
+      if (f <= 0) {
+        var wx = x * scale * 0.8;
+        var wy = topY + (y + 1) * scale * 0.5;
+        var wz = rand(-0.18, 0.18);
+        var dist = Math.sqrt(x * x + y * y);
+        var factor = Math.max(0.35, 1.15 - 0.5 * dist);
+        var g = Math.max(120, Math.min(255, Math.floor(130 * factor + 80)));
+        var b = Math.max(120, Math.min(255, Math.floor(190 * factor + 70)));
+        pts.push([wx, wy, wz, [255, g, b]]);
+      }
+    }
+    return pts;
+  }
+
+  function newFlake(f) {
+    var x = rand(0, WIDTH), y = rand(-80, -10);
+    var radius = rand(10, 16), speed = rand(30, 45);
+    var travel = HEIGHT + 80 - y, life = travel / speed;
+    f[0] = x; f[1] = y; f[2] = radius; f[3] = speed; f[4] = life; f[5] = life;
+    return f;
+  }
+
+  var tree, ground, stars, heart, allPoints, snow = [];
+  var angle = 0, lastTime = 0;
+  var cosP = Math.cos(PITCH), sinP = Math.sin(PITCH);
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    WIDTH = window.innerWidth;
+    HEIGHT = window.innerHeight;
+    canvas.width = Math.floor(WIDTH * DPR);
+    canvas.height = Math.floor(HEIGHT * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+
+  function init() {
+    resize();
+    tree = genTreePoints();
+    ground = genGroundPoints();
+    stars = genStarPoints();
+    heart = genHeartPoints();
+    allPoints = tree.concat(ground, stars, heart);
+    snow = [];
+    for (var i = 0; i < SNOW2D_POINTS; i++) snow.push(newFlake([0, 0, 0, 0, 0, 0]));
+  }
+
+  function drawSnow(dt) {
+    for (var i = 0; i < snow.length; i++) {
+      var f = snow[i];
+      f[1] += f[3] * dt;
+      f[4] -= dt;
+      if (f[4] <= 0 || f[1] > HEIGHT + 50) { newFlake(f); continue; }
+      var phase = f[4] / f[5];
+      var alpha = phase > 0.3 ? 1 : phase / 0.3;
+      alpha = Math.max(0, Math.min(1, alpha));
+      var cx = f[0], cy = f[1], r = f[2];
+      var layers = [[1.3, 0.05], [1.0, 0.083], [0.75, 0.167], [0.55, 0.333], [0.45, 1]];
+      ctx.fillStyle = '#ffffff';
+      for (var j = 0; j < layers.length; j++) {
+        ctx.globalAlpha = alpha * layers[j][1];
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(1, r * layers[j][0]), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  var drawList = [];
+  function frame(ts) {
+    var dt = lastTime ? Math.min((ts - lastTime) / 1000, 0.05) : 0.016;
+    lastTime = ts;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    var cosA = Math.cos(angle), sinA = Math.sin(angle);
+    drawList.length = 0;
+    for (var i = 0; i < allPoints.length; i++) {
+      var p = allPoints[i];
+      var x = p[0], y = p[1], z = p[2];
+      var xz = x * cosA - z * sinA;
+      var zz = x * sinA + z * cosA;
+      var yp = y * cosP - zz * sinP;
+      var zp = y * sinP + zz * cosP;
+      zp += CAM_DIST;
+      yp -= CAM_HEIGHT;
+      if (zp <= 0.1) continue;
+      var f = (HEIGHT * 0.63) / zp;
+      var sx = (WIDTH / 2 + xz * f) | 0;
+      var sy = (HEIGHT / 2 - yp * f) | 0;
+      if (sx < 0 || sx >= WIDTH || sy < 0 || sy >= HEIGHT) continue;
+      var size = Math.max(1, (3.6 - zp * 0.13) | 0);
+      drawList.push([zp, sx, sy, size, p[3]]);
+    }
+    drawList.sort(function (a, b) { return b[0] - a[0]; });
+    for (var j = 0; j < drawList.length; j++) {
+      var d = drawList[j], c = d[4];
+      ctx.fillStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+      var s = d[3];
+      ctx.fillRect(d[1] - s / 2, d[2] - s / 2, s, s);
+    }
+
+    var fontSize = Math.max(26, Math.min(45, WIDTH * 0.045));
+    ctx.font = 'italic ' + fontSize + 'px "Monotype Corsiva", "Snell Roundhand", cursive';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('Merry Christmas', Math.max(20, WIDTH * 0.025), HEIGHT / 3);
+    ctx.fillText('647', Math.max(20, WIDTH * 0.025), HEIGHT / 3 + fontSize + 10);
+
+    drawSnow(dt);
+    angle += 0.0045 * (dt * 60);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () { resize(); });
+  init();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
